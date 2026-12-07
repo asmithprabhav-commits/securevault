@@ -56,10 +56,24 @@ if choice == "Register":
     new_user = st.text_input("Username")
     new_pwd = st.text_input("Password", type="password")
     if st.button("Register"):
-        hashed = bcrypt.hashpw(new_pwd.encode('utf-8'), bcrypt.gensalt())
-        c.execute("INSERT OR REPLACE INTO users VALUES (?, ?)", (new_user, hashed.decode('utf-8')))
-        conn.commit()
-        st.success("Account Created!")
+        new_user = new_user.strip()
+        strength = zxcvbn(new_pwd, user_inputs=[new_user]) if new_pwd else None
+        if not new_user or not new_pwd:
+            st.error("Username and password are required.")
+        elif strength["score"] < 3:
+            hint = strength["feedback"]["warning"] or "Use a longer password with mixed words, numbers or symbols."
+            st.error(f"Password is too weak. {hint}")
+        else:
+            hashed = bcrypt.hashpw(new_pwd.encode('utf-8'), bcrypt.gensalt())
+            try:
+                # plain INSERT: an existing username must never be overwritten (that was an account takeover)
+                c.execute("INSERT INTO users VALUES (?, ?)", (new_user, hashed.decode('utf-8')))
+                conn.commit()
+                log_event("REGISTER", new_user)
+                st.success("Account Created!")
+            except sqlite3.IntegrityError:
+                log_event("REGISTER_DUPLICATE_BLOCKED", new_user)
+                st.error("That username is already taken.")
 
 elif choice == "Login":
     user = st.text_input("Username")
@@ -75,6 +89,7 @@ elif choice == "Login":
             time.sleep(1)
             st.rerun()
         else:
+            log_event("LOGIN_FAILED", user)
             st.error("Invalid credentials.")
 
 elif choice == "Dashboard":
