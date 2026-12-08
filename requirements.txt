@@ -1,0 +1,3 @@
+streamlit==1.68.0
+bcrypt==5.1.0
+zxcvbn==4.5.0
